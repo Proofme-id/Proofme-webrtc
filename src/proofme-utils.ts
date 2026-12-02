@@ -15,6 +15,8 @@ import { IRequestedCredentialsCheckResult } from "./interfaces/requestedCredenti
 import { IValidatedCredentials } from "./interfaces/validatedCredentials.interface";
 import { claimHolderAbi } from "./smartcontracts/claimHolderAbi";
 import { IOrganisationInfo } from "./interfaces/organisationInfo.interface";
+import { ChainSource, IProvenanceReader } from "./interfaces/provenanceReader.interface";
+import { isProvenanceReader, readerGetClaimData, readerHasAnyPurpose, web3ProviderOf } from "./utils/smartContracts/provenance";
 
 export class ProofmeUtils {
 
@@ -22,13 +24,13 @@ export class ProofmeUtils {
 
     async isValidCredentials(
         credentialObject: ICredentialObject,
-        web3Url: string,
+        web3Url: ChainSource,
         requestedCredentials: IRequestedCredentials,
         trustedDids: string[],
         checkUserNonce: boolean,
         livenessCheckRequired?: boolean
     ): Promise<IValidatedCredentials | IRequestedCredentialsCheckResult> {
-        const web3 = new Web3(web3Url);
+        const web3 = new Web3(web3ProviderOf(web3Url));
         
         const requestedCheckResult = this.requestedCredentialsCorrect(credentialObject, requestedCredentials);
         if (!requestedCheckResult.success) {
@@ -70,7 +72,7 @@ export class ProofmeUtils {
                         if (foundEntry) {
                             claim = foundEntry.claim;
                         } else {
-                            claim = await this.getClaims(issuerDidContractAddress, did, web3);
+                            claim = await this.getClaims(issuerDidContractAddress, did, web3, isProvenanceReader(web3Url) ? web3Url : undefined);
                             checkedDid.push({ issuerDidContractAddress, did, claim })
                         }
                         if (claim) {
@@ -145,13 +147,13 @@ export class ProofmeUtils {
 
     }
 
-    async checkCredentials(credentialObject: ICredentialObject, web3Url: string, checkUserNonce: boolean, livenessCheckRequired?: boolean): Promise<IValidatedCredentials> {
+    async checkCredentials(credentialObject: ICredentialObject, web3Url: ChainSource, checkUserNonce: boolean, livenessCheckRequired?: boolean): Promise<IValidatedCredentials> {
         // If the object is stringified
         if (typeof credentialObject === "string") {
             credentialObject = JSON.parse(credentialObject);
         }
         credentialObject = this.reOrderCredentialObject(credentialObject);
-        const web3Node = new Web3(web3Url);
+        const web3Node = new Web3(web3ProviderOf(web3Url));
         const checkedDid: ICheckedDid[] = [];
         let validCredentialsAmount = 0;
         let credentialsAmount = 0;
@@ -294,7 +296,7 @@ export class ProofmeUtils {
         return true;
     }
 
-    async correctDidContractKey(web3Node: Web3, web3Url: string, claimHolderAbi: any, holderKey: string, didAddress: string, checkedDid: ICheckedDid[]): Promise<boolean> {
+    async correctDidContractKey(web3Node: Web3, web3Url: ChainSource, claimHolderAbi: any, holderKey: string, didAddress: string, checkedDid: ICheckedDid[]): Promise<boolean> {
         const foundEntry = checkedDid.find(x => x.did == didAddress && x.holderKey === holderKey);
         if (foundEntry) {
             return foundEntry.result;
@@ -304,6 +306,15 @@ export class ProofmeUtils {
             if (didAddress === holderKey) {
                 checkedDid.push({ did: didAddress, holderKey, result: true });
                 return true;
+            } else if (isProvenanceReader(web3Url)) {
+                // Same rule as the web3 path below: owner, action or claim-signer key.
+                const result = await readerHasAnyPurpose(web3Url, didAddress, holderKey, [
+                    EDIDAccessLevel.MANAGEMENT_KEY,
+                    EDIDAccessLevel.ACTION_KEY,
+                    EDIDAccessLevel.CLAIM_SIGNER_KEY
+                ]);
+                checkedDid.push({ did: didAddress, holderKey, result });
+                return result;
             } else {
                 const sha3Key = this.getSha3Key(holderKey, web3Node);
                 const web3 = new Web3(web3Url);
@@ -453,7 +464,14 @@ export class ProofmeUtils {
         return web3.eth.accounts.sign(JSON.stringify(credentialObject), privateKey).signature
     }
 
-    async getClaims(claimType: number | string, contractAddress: string, web3: Web3): Promise<any> {
+    async getClaims(claimType: number | string, contractAddress: string, web3: Web3, reader?: IProvenanceReader): Promise<any> {
+        if (reader) {
+            try {
+                return await readerGetClaimData(reader, contractAddress, claimType);
+            } catch (error) {
+                return Promise.resolve(null);
+            }
+        }
         const contract = new web3.eth.Contract(claimHolderAbi, contractAddress);
         const claimIds = await contract.methods.getClaimIdsByType(claimType).call();
         if (claimIds.length > 0) {
@@ -471,7 +489,15 @@ export class ProofmeUtils {
         }
     }
 
-    async getClaim(claimType: EClaimType, contractAddress: string, web3Url: string, claimHolderAbi: any): Promise<any> {
+    async getClaim(claimType: EClaimType, contractAddress: string, web3Url: ChainSource, claimHolderAbi: any): Promise<any> {
+        if (isProvenanceReader(web3Url)) {
+            try {
+                return await readerGetClaimData(web3Url, contractAddress, claimType);
+            } catch (error) {
+                console.log("Error: ", error)
+                return Promise.resolve(null);
+            }
+        }
         const web3 = new Web3(web3Url);
         const contract = new web3.eth.Contract(claimHolderAbi, contractAddress);
         const claimIds = await contract.methods.getClaimIdsByType(claimType).call();
@@ -559,7 +585,7 @@ export class ProofmeUtils {
         return requestedCredentials;
     }
 
-    async isValidRequestedCredentials(requestedCredentials: IRequestedCredentials, web3Url: string, claimholderAbi: any): Promise<boolean> {
+    async isValidRequestedCredentials(requestedCredentials: IRequestedCredentials, web3Url: ChainSource, claimholderAbi: any): Promise<boolean> {
         if (requestedCredentials?.proof?.signature) {
             // Make a copy since we delete the signature of the object; otherwhise we can only check it once and it's gone forever
             const requestedCredentialsCopy: IRequestedCredentials = JSON.parse(JSON.stringify(requestedCredentials));
@@ -567,12 +593,15 @@ export class ProofmeUtils {
 
             // Recover the public key
             const publicKey = this.recoverAddressFromSignature(JSON.stringify(requestedCredentialsCopy), requestedCredentials.proof.signature, true);
-            const web3 = new Web3(web3Url);
             const did = requestedCredentials.id
             if (publicKey !== requestedCredentials.proof.holder) {
                 console.error(`Recovered address ${publicKey} does not match holder address ${requestedCredentials.proof.holder}`);
                 return false;
             }
+            if (isProvenanceReader(web3Url)) {
+                return readerHasAnyPurpose(web3Url, this.getContractAddressFromDid(did), publicKey, [EDIDAccessLevel.MANAGEMENT_KEY, EDIDAccessLevel.ACTION_KEY]);
+            }
+            const web3 = new Web3(web3Url);
             // Check the access level on the contract
             const claimHolderContract = new web3.eth.Contract(claimholderAbi, this.getContractAddressFromDid(did));
             const keccak256OrganisationKey = this.getSha3Key(publicKey, web3);
@@ -584,12 +613,12 @@ export class ProofmeUtils {
         }
     }
     
-    async getLicenseClaim(requestedCredentials: IRequestedCredentials, web3Url: string, claimHolderAbi: any): Promise<ICredential> {
+    async getLicenseClaim(requestedCredentials: IRequestedCredentials, web3Url: ChainSource, claimHolderAbi: any): Promise<ICredential> {
         const organisationDid = requestedCredentials.id;
         return await this.getClaim(EClaimType.COMPANY_INFO, this.getContractAddressFromDid(organisationDid), web3Url, claimHolderAbi);
     }
 
-    async isValidLicenseCredentials(credential: ICredential, web3Url: string, claimholderAbi: any): Promise<boolean> {
+    async isValidLicenseCredentials(credential: ICredential, web3Url: ChainSource, claimholderAbi: any): Promise<boolean> {
         if (credential?.proof?.signature) {
             // Make a copy since we delete the signature of the object; otherwhise we can only check it once and it's gone forever
             const credentialsCopy: ICredential = JSON.parse(JSON.stringify(credential));
@@ -597,7 +626,6 @@ export class ProofmeUtils {
 
             // Recover the public key
             const publicKey = this.recoverAddressFromSignature(JSON.stringify(credentialsCopy), credential.proof.signature, true);
-            const web3 = new Web3(web3Url);
             if (publicKey !== credentialsCopy.proof.holder) {
                 console.error(`Recovered address ${publicKey} does not match holder address ${credentialsCopy.proof.holder}`);
                 return false;
@@ -605,12 +633,20 @@ export class ProofmeUtils {
 
             // Check the access level on the contract
             const did = credentialsCopy.issuer.id.replace(/(did:didux|:)/g, "");
-            const claimHolderContract = new web3.eth.Contract(claimholderAbi, did);
-            const keccak256OrganisationKey = this.getSha3Key(publicKey, web3);
-            const keyPurpose = await this.getKeyPurpose(claimHolderContract, keccak256OrganisationKey) as EDIDAccessLevel;
-            if (keyPurpose !== EDIDAccessLevel.MANAGEMENT_KEY && keyPurpose !== EDIDAccessLevel.ACTION_KEY) {
-                console.error(`Keypurpose ${keyPurpose} not MANAGEMENT_KEY or ACTION_KEY`);
-                return false;
+            if (isProvenanceReader(web3Url)) {
+                if (!await readerHasAnyPurpose(web3Url, did, publicKey, [EDIDAccessLevel.MANAGEMENT_KEY, EDIDAccessLevel.ACTION_KEY])) {
+                    console.error(`Key ${publicKey} is not a MANAGEMENT_KEY or ACTION_KEY of ${did}`);
+                    return false;
+                }
+            } else {
+                const web3 = new Web3(web3Url);
+                const claimHolderContract = new web3.eth.Contract(claimholderAbi, did);
+                const keccak256OrganisationKey = this.getSha3Key(publicKey, web3);
+                const keyPurpose = await this.getKeyPurpose(claimHolderContract, keccak256OrganisationKey) as EDIDAccessLevel;
+                if (keyPurpose !== EDIDAccessLevel.MANAGEMENT_KEY && keyPurpose !== EDIDAccessLevel.ACTION_KEY) {
+                    console.error(`Keypurpose ${keyPurpose} not MANAGEMENT_KEY or ACTION_KEY`);
+                    return false;
+                }
             }
 
             // Check claim expiration date

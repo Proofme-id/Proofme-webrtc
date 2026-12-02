@@ -115,25 +115,25 @@ export class WebRtcProvider {
 
 export class ProofmeUtilsProvider {
     proofmeUtils: ProofmeUtils;
-    isValidCredentials(credentialObject: ICredentialObject, web3Url: string, requestedCredentials: IRequestedCredentials, trustedDids: string[], checkUserNonce: boolean, livenessCheckRequired?: boolean): Promise<IValidatedCredentials | IRequestedCredentialsCheckResult>;
+    isValidCredentials(credentialObject: ICredentialObject, web3Url: ChainSource, requestedCredentials: IRequestedCredentials, trustedDids: string[], checkUserNonce: boolean, livenessCheckRequired?: boolean): Promise<IValidatedCredentials | IRequestedCredentialsCheckResult>;
     getSignature(message: any, privateKey: string): string;
     signCredentialObject(credential: ICredentialObject, privateKey: string): string;
     signRequestedCredentials(requestedCredentials: IRequestedCredentials, did: string, privateKey: string): IRequestedCredentials;
-    isValidRequestedCredentials(requestedCredentials: IRequestedCredentials, web3Url: string, claimholderAbi: any): Promise<boolean>;
-    getLicenseClaim(requestedCredentials: IRequestedCredentials, web3Url: string, claimHolderAbi: any): Promise<ICredential>;
-    isValidLicenseCredentials(credential: ICredential, web3Url: string, claimholderAbi: any): Promise<boolean>;
+    isValidRequestedCredentials(requestedCredentials: IRequestedCredentials, web3Url: ChainSource, claimholderAbi: any): Promise<boolean>;
+    getLicenseClaim(requestedCredentials: IRequestedCredentials, web3Url: ChainSource, claimHolderAbi: any): Promise<ICredential>;
+    isValidLicenseCredentials(credential: ICredential, web3Url: ChainSource, claimholderAbi: any): Promise<boolean>;
     generateChallenge(publicKey: string, did: string, host: string, privateKey: string): IChallenge;
-    getClaim(claimType: EClaimType, contractAddress: string, web3Url: string, claimHolderAbi: any): Promise<any>;
+    getClaim(claimType: EClaimType, contractAddress: string, web3Url: ChainSource, claimHolderAbi: any): Promise<any>;
     getContractAddressFromDid(did: string): string;
 }
 
 export class ProofmeUtils {
     excludedCredentialProviders: string[];
-    isValidCredentials(credentialObject: ICredentialObject, web3Url: string, requestedCredentials: IRequestedCredentials, trustedDids: string[], checkUserNonce: boolean, livenessCheckRequired?: boolean): Promise<IValidatedCredentials | IRequestedCredentialsCheckResult>;
-    checkCredentials(credentialObject: ICredentialObject, web3Url: string, checkUserNonce: boolean, livenessCheckRequired?: boolean): Promise<IValidatedCredentials>;
+    isValidCredentials(credentialObject: ICredentialObject, web3Url: ChainSource, requestedCredentials: IRequestedCredentials, trustedDids: string[], checkUserNonce: boolean, livenessCheckRequired?: boolean): Promise<IValidatedCredentials | IRequestedCredentialsCheckResult>;
+    checkCredentials(credentialObject: ICredentialObject, web3Url: ChainSource, checkUserNonce: boolean, livenessCheckRequired?: boolean): Promise<IValidatedCredentials>;
     userCredentialSignatureWrong(holderKey: string, recoveredAddress: string): boolean;
     issuerCredentialSignatureWrong(credential: ICredential, web3Node: Web3): boolean;
-    correctDidContractKey(web3Node: Web3, web3Url: string, claimHolderAbi: any, holderKey: string, didAddress: string, checkedDid: ICheckedDid[]): Promise<boolean>;
+    correctDidContractKey(web3Node: Web3, web3Url: ChainSource, claimHolderAbi: any, holderKey: string, didAddress: string, checkedDid: ICheckedDid[]): Promise<boolean>;
     knownAddressesContains(list: any[], sha3Key: string, didContractAddress: string): boolean;
     getSha3Key(key: string, web3: Web3): string;
     getKeyPurpose(keyManagerContract: any, key: string): Promise<EDIDAccessLevel>;
@@ -151,14 +151,14 @@ export class ProofmeUtils {
     getSignature(message: any, privateKey: string): string;
     reOrderObject(contentToSign: ISignedContent): ISignedContent;
     signCredentialObject(credentialObject: ICredentialObject, privateKey: string): string;
-    getClaims(claimType: number | string, contractAddress: string, web3: Web3): Promise<any>;
-    getClaim(claimType: EClaimType, contractAddress: string, web3Url: string, claimHolderAbi: any): Promise<any>;
+    getClaims(claimType: number | string, contractAddress: string, web3: Web3, reader?: IProvenanceReader): Promise<any>;
+    getClaim(claimType: EClaimType, contractAddress: string, web3Url: ChainSource, claimHolderAbi: any): Promise<any>;
     requestedCredentialsCorrect(credentials: ICredentialObject, requestedCredentials: IRequestedCredentials): IRequestedCredentialsCheckResult;
     recoverAddressFromSignature(message: string, signature: string, sortAlphabetically?: boolean): string;
     signRequestedCredentials(requestedCredentials: IRequestedCredentials, publicKey: string, privateKey: string): IRequestedCredentials;
-    isValidRequestedCredentials(requestedCredentials: IRequestedCredentials, web3Url: string, claimholderAbi: any): Promise<boolean>;
-    getLicenseClaim(requestedCredentials: IRequestedCredentials, web3Url: string, claimHolderAbi: any): Promise<ICredential>;
-    isValidLicenseCredentials(credential: ICredential, web3Url: string, claimholderAbi: any): Promise<boolean>;
+    isValidRequestedCredentials(requestedCredentials: IRequestedCredentials, web3Url: ChainSource, claimholderAbi: any): Promise<boolean>;
+    getLicenseClaim(requestedCredentials: IRequestedCredentials, web3Url: ChainSource, claimHolderAbi: any): Promise<ICredential>;
+    isValidLicenseCredentials(credential: ICredential, web3Url: ChainSource, claimholderAbi: any): Promise<boolean>;
     privateKeyToPublicKey(privateKey: string): string;
     generateChallenge(publicKey: string, did: string, host: string, privateKey: string): IChallenge;
     getContractAddressFromDid(did: string): string;
@@ -434,13 +434,57 @@ export const enum EWebsocketReadyState {
     CLOSED = 3
 }
 
-export function checkKeyForDid(web3Url: string, contractAddress: string, publicKey: string, keyToCheck: EDIDAccessLevel): Promise<boolean>;
+export function checkKeyForDid(web3Url: ChainSource, contractAddress: string, publicKey: string, keyToCheck: EDIDAccessLevel): Promise<boolean>;
 
 export interface IAdditionalInfo {
     language?: string;
     question?: string;
     answer?: string;
 }
+
+/**
+    * The read-only subset of `@proofme-id/provenance-adapter`'s `ProvenanceAdapter` that the
+    * credential checks in this library need. Declared structurally here (not imported) so this
+    * package — including the browser `-web` bundle — takes no dependency on the adapter
+    * package: any `ProvenanceAdapter` (Web3Adapter, MockchainAdapter, a future chain) can be
+    * passed wherever a chain source is accepted.
+    *
+    * `did` is a full DID (`did:didux:0x…`); `key` is the raw key/address (implementations hash
+    * it themselves); `purpose` is the numeric ERC-725 key purpose (1 = management,
+    * 2 = action, 3 = claim signer, 4 = encryption); `claimType` is a uint256 as a number,
+    * decimal string or 0x-hex string (an issuer address, for trust claims).
+    */
+export interface IProvenanceReader {
+        hasKeyPurpose(input: {
+                did: string;
+                key: string;
+                purpose: number;
+        }): Promise<boolean>;
+        getClaim(input: {
+                did: string;
+                claimType: number | string;
+        }): Promise<{
+                data: unknown;
+        } | null>;
+}
+/**
+    * Where on-chain identity data is read from: either a web3 RPC URL (the original, direct
+    * web3 code path — unchanged behaviour) or a provenance adapter.
+    */
+export type ChainSource = string | IProvenanceReader;
+
+export function isProvenanceReader(source: ChainSource): source is IProvenanceReader;
+/** The web3 provider URL for a chain source, or undefined (offline Web3, for utils/crypto only). */
+export function web3ProviderOf(source: ChainSource): string | undefined;
+/**
+    * Credential code mostly carries bare contract addresses (`issuer.id.split(":")[2]`, trusted
+    * DIDs from config); adapters address identities by DID.
+    */
+export function addressToDid(addressOrDid: string): string;
+/** True if `key` holds at least one of `purposes` on the identity at `didAddress`. */
+export function readerHasAnyPurpose(reader: IProvenanceReader, didAddress: string, key: string, purposes: EDIDAccessLevel[]): Promise<boolean>;
+/** Data of the latest claim of `claimType` on the identity at `contractAddress`, or null. */
+export function readerGetClaimData(reader: IProvenanceReader, contractAddress: string, claimType: number | string): Promise<unknown>;
 
 export interface IChallenge {
     did: string;

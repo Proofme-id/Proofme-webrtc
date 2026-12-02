@@ -9,7 +9,7 @@ This package allows easy usage of the WebRTC part as of a lot of utilty function
 Import the package
 
 ```
-import { WebRtcProvider } from "@proofmeid/webrtc-web";
+import { WebRtcProvider } from "@proofme-id/webrtc-web";
 ```
 
 Inject it inside the constructor

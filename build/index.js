@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.checkKeyForDid = exports.EProofmeDataStorage = exports.EProofmeDataPurpose = exports.EClaimType = exports.ESignatureTypes = exports.EMimeType = exports.getSubDomain = exports.SignalServerV2 = exports.ProofmeUtils = exports.ProofmeUtilsProvider = exports.WebRtcProvider = exports.SignalingServer = void 0;
+exports.addressToDid = exports.isProvenanceReader = exports.checkKeyForDid = exports.EProofmeDataStorage = exports.EProofmeDataPurpose = exports.EClaimType = exports.ESignatureTypes = exports.EMimeType = exports.getSubDomain = exports.SignalServerV2 = exports.ProofmeUtils = exports.ProofmeUtilsProvider = exports.WebRtcProvider = exports.SignalingServer = void 0;
 var signalingServer_1 = require("./signalingServer");
 Object.defineProperty(exports, "SignalingServer", { enumerable: true, get: function () { return signalingServer_1.SignalingServer; } });
 var webRtc_provider_1 = require("./webRtc.provider");
@@ -25,4 +25,7 @@ var proofmeDataStorage_1 = require("./enums/proofmeDataStorage");
 Object.defineProperty(exports, "EProofmeDataStorage", { enumerable: true, get: function () { return proofmeDataStorage_1.EProofmeDataStorage; } });
 var smartContractUtils_1 = require("./utils/smartContracts/smartContractUtils");
 Object.defineProperty(exports, "checkKeyForDid", { enumerable: true, get: function () { return smartContractUtils_1.checkKeyForDid; } });
+var provenance_1 = require("./utils/smartContracts/provenance");
+Object.defineProperty(exports, "isProvenanceReader", { enumerable: true, get: function () { return provenance_1.isProvenanceReader; } });
+Object.defineProperty(exports, "addressToDid", { enumerable: true, get: function () { return provenance_1.addressToDid; } });
 //# sourceMappingURL=index.js.map

@@ -4,5 +4,5 @@ This package allows easy usage of the WebRTC part as of a lot of utilty function
 
 # Variants
 
-Frontend (Angular): https://www.npmjs.com/package/@proofmeid/webrtc-web
-Backend:            https://www.npmjs.com/package/@proofmeid/webrtc-node
+Frontend (Angular): `@proofme-id/webrtc-web` (private registry https://packages.didux.network/; up to 0.1.3 published publicly as `@proofmeid/webrtc-web`)
+Backend:            `@proofme-id/webrtc-node` (private registry https://packages.didux.network/; up to 0.1.3 published publicly as `@proofmeid/webrtc-node`)

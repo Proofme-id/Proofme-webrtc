@@ -6,7 +6,7 @@ This package allows easy usage of the WebRTC part as of a lot of utilty function
 
 # Step 1: Importing the package
 ```
-import { ICredentialObject, IRequestedCredentials, IValidatedCredentials, ProofmeUtils } from "@proofmeid/webrtc-node";
+import { ICredentialObject, IRequestedCredentials, IValidatedCredentials, ProofmeUtils } from "@proofme-id/webrtc-node";
 ```
 
 # Step 2: Using the library to validate credentials

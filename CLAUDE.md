@@ -1,4 +1,4 @@
-# Proofme-webrtc (`@proofmeid/webrtc`)
+# Proofme-webrtc (`@proofme-id/webrtc`)
 
 > Repo-specific guide. System-wide context: `../CLAUDE.md`.
 
@@ -7,14 +7,16 @@
 The **WebRTC transport + signaling server** and the shared credential/smart-contract utility
 layer for the whole platform. It is the peer-to-peer channel over which the wallet app and
 verifiers/issuers exchange identity data, plus the helpers that check credential validity.
-Published as two npm packages: **`@proofmeid/webrtc-web`** (Angular/browser) and
-**`@proofmeid/webrtc-node`** (backend).
+Published as two npm packages: **`@proofme-id/webrtc-web`** (Angular/browser) and
+**`@proofme-id/webrtc-node`** (backend), on the private registry `packages.didux.network`
+(from 0.2.0). Up to 0.1.3 they were published **publicly on npmjs.org** as
+`@proofmeid/webrtc-web`/`-node` — existing consumers still import those names; moving a
+consumer to 0.2.0+ means changing its dependency *and* its import paths to `@proofme-id/…`.
 
 ## Tech stack
 
 TypeScript, `web3`, `@koush/wrtc` (Node WebRTC), `websocket`, `uuid`, `rxjs`. Built with
-Webpack; native worker code compiled via separate tsconfigs. Distributed through the private
-registry `packages.didux.network`.
+Webpack; native worker code compiled via separate tsconfigs.
 
 ## Structure
 
@@ -39,6 +41,36 @@ mobile apps and Angular frontends use `-web`; Node backends use `-node`.
 - Lint: `npm run lint` / `lint:fix`.
 
 There is no test script configured here.
+
+## Chain source: web3 URL or provenance adapter (since 0.2.0)
+
+Every function that reads identity data from the chain (`isValidCredentials`,
+`checkCredentials`, `correctDidContractKey`, `getClaim`/`getClaims`,
+`isValidRequestedCredentials`, `getLicenseClaim`, `isValidLicenseCredentials`,
+`checkKeyForDid`, and the `ProofmeUtilsProvider` wrappers) takes a `ChainSource`
+(`string | IProvenanceReader`) where it used to take `web3Url: string`:
+- **a string** → the original direct-web3 code path, byte-for-byte unchanged (production on
+  the Didux chain keeps working without any consumer change);
+- **an `IProvenanceReader`** → reads go through it. `IProvenanceReader`
+  (`src/interfaces/provenanceReader.interface.ts`) is a *structural* subset of
+  `@proofme-id/provenance-adapter`'s `ProvenanceAdapter` (`hasKeyPurpose`, `getClaim`), so
+  any adapter (`MockchainAdapter`, `Web3Adapter`, a future chain) can be passed directly —
+  deliberately **not** a dependency on the adapter package, so the browser `-web` bundle
+  doesn't pull it in.
+
+Semantics kept identical to the web3 path: a holder key is valid for a DID if it has
+purpose 1, 2 or 3 (`correctDidContractKey`); requested-credentials/license checks need
+purpose 1 or 2. Bare addresses (credential `issuer.id.split(":")[2]`, `trustedDids`) are
+turned into `did:didux:<address>` for the adapter (`addressToDid`). Trust claims are read
+with **the issuer's address as claim type** — the adapter/Mockchain support uint256 claim
+types for exactly this (see `Proofme-provenance-adapter`'s `CLAUDE.md`).
+
+Verified end-to-end (2026-12-02) by running the built `dist/node` bundle against a live
+local Mockchain through `MockchainAdapter`: valid credential, missing trust claim (13),
+attribute not allowed by the trust claim (12), user key not on DID (6), issuer CLAIM_SIGNER
+key accepted / ENCRYPTION key rejected (5), `checkKeyForDid`, and the license /
+requested-credentials flow. There is still no test script in this repo; that check lived in
+a throwaway script, not committed.
 
 ## Configuration
 
